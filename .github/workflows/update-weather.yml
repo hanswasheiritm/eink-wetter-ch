@@ -1,0 +1,36 @@
+name: Update MeteoSchweiz E-Ink Bild
+
+on:
+  schedule:
+    # Läuft jede Stunde zur Minute 20 (nach dem stündlichen OGD-Update)
+    - cron: '20 * * * *'
+  workflow_dispatch: # Ermöglicht manuellen Start per Knopfdruck
+
+permissions:
+  contents: write
+
+jobs:
+  build-weather:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Pakete installieren
+        run: pip install -r requirements.txt
+
+      - name: Wetterbild generieren
+        run: python generate_weather.py
+
+      - name: Neues Bild speichern (Commit & Push)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@github.com"
+          git add docs/wetter.png
+          git commit -m "Update wetter.png" || exit 0
+          git push
