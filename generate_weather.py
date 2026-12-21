@@ -12,7 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 # --- KONFIGURATION ---
 TARGET_PLZ = "5507"  # Deine Schweizer PLZ (5507 = Mellingen)
 OUTPUT_FILE = "docs/wetter.png"
-STAC_URL = "https://admin.ch" + "/api/stac/v1/collections/ch.meteoschweiz.ogd-local-forecasting"
+STAC_URL = "https://data.geo." + "admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-local-forecasting"
+
 
 # Spectra 6 E-Ink Farbpalette
 C_WHITE = "#FFFFFF"
