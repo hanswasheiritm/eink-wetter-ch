@@ -282,14 +282,33 @@ def main():
                 }
             )
 
-    # 48h-Diagramm (Temp + WMO-Norm + Abweichung + Regen + Wind)
+    # 48h-Diagramm (Temp + WMO-Norm + Abweichung + Regen-Balken + Wind)
     fig, ax1 = plt.subplots(figsize=(7.6, 2.3), dpi=100)
     fig.patch.set_facecolor(C_WHITE)
     ax1.set_facecolor(C_WHITE)
 
     ax2 = ax1.twinx()
-    ax2.bar(df_48h["dt"], df_48h["rre150h0"], width=0.03, color=C_BLUE, alpha=0.82, zorder=1)
-    ax2.set_ylim(0, max(5.0, float(df_48h["rre150h0"].max()) * 1.35))
+    rain_arr = df_48h["rre150h0"].to_numpy(dtype=float)
+    rain_max = float(np.nanmax(rain_arr)) if len(rain_arr) else 0.0
+    print(
+        "Debug Regen 48h min/max/sum:",
+        float(np.nanmin(rain_arr)) if len(rain_arr) else 0.0,
+        rain_max,
+        float(np.nansum(rain_arr)) if len(rain_arr) else 0.0,
+    )
+
+    ax2.bar(
+        df_48h["dt"],
+        rain_arr,
+        width=0.035,
+        color=C_BLUE,
+        edgecolor=C_BLUE,
+        linewidth=0.6,
+        alpha=0.85,
+        label="Regen",
+        zorder=2,
+    )
+    ax2.set_ylim(0, max(2.0, rain_max * 1.35))
     ax2.set_ylabel("Regen (mm)", color=C_BLUE, fontsize=9, fontweight="bold")
     ax2.tick_params(axis="y", colors=C_BLUE, labelsize=8)
 
@@ -311,10 +330,10 @@ def main():
         df_48h["dt"],
         norm_arr,
         color=C_BLACK,
-        linestyle="--",
-        linewidth=1.8,
+        linestyle=(0, (4, 2)),
+        linewidth=2.1,
         label=norm_label,
-        zorder=2,
+        zorder=3,
     )
     ax1.fill_between(
         df_48h["dt"],
@@ -323,7 +342,7 @@ def main():
         where=(temp_arr >= norm_arr),
         interpolate=True,
         color=C_YELLOW,
-        alpha=0.25,
+        alpha=0.20,
         zorder=1,
     )
     ax1.fill_between(
@@ -333,12 +352,12 @@ def main():
         where=(temp_arr < norm_arr),
         interpolate=True,
         color=C_BLUE,
-        alpha=0.14,
+        alpha=0.10,
         zorder=1,
     )
 
     # Temperaturverlauf
-    ax1.plot(df_48h["dt"], temp_arr, color=C_RED, linewidth=2.6, label="Temp", zorder=4)
+    ax1.plot(df_48h["dt"], temp_arr, color=C_RED, linewidth=2.6, label="Temp", zorder=5)
     ax1.axhline(0, color=C_BLACK, linestyle=":", linewidth=0.9, zorder=1)
     ax1.set_ylabel("Temp (°C)", color=C_RED, fontsize=9, fontweight="bold")
     ax1.tick_params(axis="y", colors=C_RED, labelsize=8)
@@ -355,7 +374,7 @@ def main():
             color=C_GREEN,
             linewidth=2.0,
             label="Wind",
-            zorder=3,
+            zorder=4,
         )
         if df_48h["fu3010h1"].notna().any():
             ax3.plot(
@@ -365,7 +384,7 @@ def main():
                 linestyle=":",
                 linewidth=1.3,
                 label="Böen",
-                zorder=3,
+                zorder=4,
             )
         gust_max_val = float(df_48h["fu3010h1"].max()) if df_48h["fu3010h1"].notna().any() else 0.0
         wind_max_val = float(df_48h["fu3010h0"].max())
@@ -376,8 +395,10 @@ def main():
     ax1.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M\n%d.%m", tz=tz_ch))
     ax1.xaxis.set_major_locator(mdates.HourLocator(interval=6))
     ax1.tick_params(axis="x", colors=C_BLACK, labelsize=8)
-    ax1.set_zorder(ax2.get_zorder() + 1)
+    ax1.set_zorder(2)
+    ax2.set_zorder(1)
     ax1.patch.set_visible(False)
+    ax2.patch.set_visible(False)
 
     handles, labels = [], []
     for ax in [a for a in (ax1, ax2, ax3) if a is not None]:
@@ -433,7 +454,8 @@ def main():
     for idx, card in enumerate(daily_cards):
         x0 = 20 + idx * (card_w + 10)
         y0 = 85
-        is_dry = card["rain"] < 0.05
+        has_rain_icon = card["icon"] in {"rain", "sleet", "storm"}
+        is_dry = (card["rain"] < 0.05) and (not has_rain_icon)
         border_col = C_GREEN if is_dry else C_BLACK
         border_w = 4 if is_dry else 2
 
@@ -441,14 +463,15 @@ def main():
         draw.text((x0 + 10, y0 + 8), card["day"], fill=C_BLACK, font=f_med)
         draw.text((x0 + 10, y0 + 32), card["desc"], fill=C_BLACK, font=f_reg)
         draw_weather_icon(draw, x0 + card_w - 50, y0 + 6, card["icon"])
-        draw.text((x0 + 10, y0 + 60), f"Max: {card['tmax']:.1f}°", fill=C_RED, font=f_med)
-        draw.text((x0 + 10, y0 + 84), f"Min: {card['tmin']:.1f}° | {card['rain']:.1f}mm", fill=C_BLUE, font=f_reg)
+        draw.text((x0 + 10, y0 + 58), f"Max: {card['tmax']:.1f}°", fill=C_RED, font=f_med)
+        draw.text((x0 + 10, y0 + 80), f"Min: {card['tmin']:.1f}°", fill=C_BLUE, font=f_reg)
+        draw.text((x0 + 10, y0 + 98), f"{card['rain']:.1f} mm", fill=C_BLUE, font=f_small)
 
         if is_dry:
-            draw.rectangle([x0 + 116, y0 + 96, x0 + card_w - 8, y0 + 111], fill=C_GREEN)
-            draw.text((x0 + 123, y0 + 98), "Trocken", fill=C_WHITE, font=f_small)
+            draw.rectangle([x0 + 118, y0 + 95, x0 + card_w - 8, y0 + 110], fill=C_GREEN)
+            draw.text((x0 + 125, y0 + 97), "Trocken", fill=C_WHITE, font=f_small)
         elif pd.notna(card["gust_max"]):
-            draw.text((x0 + 105, y0 + 100), f"Böen {card['gust_max']:.0f}", fill=C_BLACK, font=f_small)
+            draw.text((x0 + 115, y0 + 98), f"Böen {card['gust_max']:.0f}", fill=C_BLACK, font=f_small)
 
     canvas.paste(chart_img, (20, 212))
     draw.text((20, 458), "Quelle: MeteoSchweiz (Open Data)", fill=C_BLACK, font=f_small)
