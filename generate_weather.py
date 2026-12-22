@@ -22,13 +22,22 @@ NORM_BASE_TEMP_C = 9.5       # Jahresmittel-Referenz (Mittelland / Mellingen-Nä
 NORM_AMP_TEMP_C = 9.8        # Saisonale Amplitude (Sommer vs. Winter)
 NORM_PEAK_DOY = 202          # ~Mitte Juli
 
-# Spectra 6 E-Ink Farbpalette
+# Spectra 6 E-Ink Farbpalette (Rendering + Quantisierung)
 C_WHITE = "#FFFFFF"
 C_BLACK = "#000000"
 C_RED = "#E00000"
 C_BLUE = "#0000E0"
-C_YELLOW = "#E5B800"
-C_GREEN = "#00A000"
+C_YELLOW = "#EBC300"
+C_GREEN = "#00A53C"
+
+SPECTRA6_PALETTE = [
+    (255, 255, 255),  # Weiss
+    (0, 0, 0),        # Schwarz
+    (224, 0, 0),      # Rot
+    (0, 0, 224),      # Blau
+    (235, 195, 0),    # Gelb
+    (0, 165, 60),     # Grün
+]
 
 # Vollständige MeteoSchweiz Symbol-Codes (1-42) -> (Text, Icon-Typ)
 SYMBOL_INFO = {
@@ -96,7 +105,6 @@ def get_smoothed_wmo_norm(dt_series):
         df_norm = pd.read_csv(NORM_CSV_FILE)
         x_src = df_norm["doy"].to_numpy(dtype=float)
         y_src = df_norm["norm_temp"].to_numpy(dtype=float)
-        # Periodisch erweitern für saubere Glättung am Jahreswechsel
         x_ext = np.concatenate([x_src - 365.25, x_src, x_src + 365.25])
         y_ext = np.concatenate([y_src, y_src, y_src])
         raw_norm = np.interp(t_frac, x_ext, y_ext)
@@ -105,11 +113,19 @@ def get_smoothed_wmo_norm(dt_series):
             2.0 * np.pi * (t_frac - NORM_PEAK_DOY) / 365.25
         )
 
-    # Glättung über ein gleitendes Fenster (ca. 13 Stunden)
     win = 13
     kernel = np.ones(win) / win
     padded = np.pad(raw_norm, win // 2, mode="edge")
     return np.convolve(padded, kernel, mode="valid")
+
+
+def quantize_spectra6(img: Image.Image) -> Image.Image:
+    """Mappt ein RGB-Bild scharf auf die 6 Spectra-6-Farben (ohne Dithering-Griesel)."""
+    arr = np.asarray(img.convert("RGB"), dtype=np.int16)
+    pal = np.asarray(SPECTRA6_PALETTE, dtype=np.int16)
+    diff = arr[:, :, None, :] - pal[None, None, :, :]
+    idx = np.argmin(np.sum(diff * diff, axis=-1), axis=-1)
+    return Image.fromarray(pal[idx].astype(np.uint8), mode="RGB")
 
 
 def draw_weather_icon(draw, x, y, icon_type):
@@ -284,7 +300,7 @@ def main():
                 }
             )
 
-    # 48h-Diagramm (Temp + WMO-Norm + Regen + Wind)
+    # 48h-Diagramm (Temp + WMO-Norm + Abweichung + Regen + Wind)
     fig, ax1 = plt.subplots(figsize=(7.6, 2.3), dpi=100)
     fig.patch.set_facecolor(C_WHITE)
     ax1.set_facecolor(C_WHITE)
@@ -303,26 +319,51 @@ def main():
         ax1.axvline(cur_day, color=C_BLACK, linestyle="--", linewidth=1.0, alpha=0.45, zorder=1)
         cur_day += pd.Timedelta(days=1)
 
-    # Geglättete WMO-Normperiode (1991-2020)
+    # Geglättete WMO-Normperiode (1991-2020) + Abweichungsflächen
+    temp_arr = df_48h["tre200h0"].to_numpy(dtype=float)
+    norm_arr = df_48h["norm_temp"].to_numpy(dtype=float)
+    mean_diff = float(np.nanmean(temp_arr - norm_arr))
+    norm_label = f"WMO 91-20 ({mean_diff:+.1f}°)"
+
     ax1.plot(
         df_48h["dt"],
-        df_48h["norm_temp"],
+        norm_arr,
         color=C_BLACK,
-        linestyle="-.",
-        linewidth=1.6,
-        alpha=0.65,
-        label="WMO 91-20",
+        linestyle="--",
+        linewidth=1.8,
+        label=norm_label,
         zorder=2,
+    )
+    ax1.fill_between(
+        df_48h["dt"],
+        temp_arr,
+        norm_arr,
+        where=(temp_arr >= norm_arr),
+        interpolate=True,
+        color=C_YELLOW,
+        alpha=0.25,
+        zorder=1,
+    )
+    ax1.fill_between(
+        df_48h["dt"],
+        temp_arr,
+        norm_arr,
+        where=(temp_arr < norm_arr),
+        interpolate=True,
+        color=C_BLUE,
+        alpha=0.14,
+        zorder=1,
     )
 
     # Temperaturverlauf
-    ax1.plot(df_48h["dt"], df_48h["tre200h0"], color=C_RED, linewidth=2.6, label="Temp", zorder=4)
+    ax1.plot(df_48h["dt"], temp_arr, color=C_RED, linewidth=2.6, label="Temp", zorder=4)
     ax1.axhline(0, color=C_BLACK, linestyle=":", linewidth=0.9, zorder=1)
     ax1.set_ylabel("Temp (°C)", color=C_RED, fontsize=9, fontweight="bold")
     ax1.tick_params(axis="y", colors=C_RED, labelsize=8)
     ax1.grid(True, axis="y", color=C_BLACK, linestyle=":", linewidth=0.6, alpha=0.5)
 
     # Windmittel & Böen (falls vorhanden) auf dritter Achse rechts
+    ax3 = None
     if df_48h["fu3010h0"].notna().any():
         ax3 = ax1.twinx()
         ax3.spines["right"].set_position(("outward", 36))
@@ -330,20 +371,23 @@ def main():
             df_48h["dt"],
             df_48h["fu3010h0"],
             color=C_GREEN,
-            linewidth=1.6,
+            linewidth=2.0,
             label="Wind",
             zorder=3,
         )
         if df_48h["fu3010h1"].notna().any():
-            ax3.fill_between(
+            ax3.plot(
                 df_48h["dt"],
-                df_48h["fu3010h0"],
                 df_48h["fu3010h1"],
                 color=C_GREEN,
-                alpha=0.18,
-                zorder=2,
+                linestyle=":",
+                linewidth=1.3,
+                label="Böen",
+                zorder=3,
             )
-        ax3.set_ylim(0, max(30.0, float(np.nanmax([df_48h["fu3010h0"].max(), df_48h["fu3010h1"].max()])) * 1.25))
+        gust_max_val = float(df_48h["fu3010h1"].max()) if df_48h["fu3010h1"].notna().any() else 0.0
+        wind_max_val = float(df_48h["fu3010h0"].max())
+        ax3.set_ylim(0, max(30.0, max(wind_max_val, gust_max_val) * 1.25))
         ax3.set_ylabel("Wind (km/h)", color=C_GREEN, fontsize=8, fontweight="bold")
         ax3.tick_params(axis="y", colors=C_GREEN, labelsize=8)
 
@@ -353,8 +397,20 @@ def main():
     ax1.set_zorder(ax2.get_zorder() + 1)
     ax1.patch.set_visible(False)
 
-    handles, labels = ax1.get_legend_handles_labels()
-    ax1.legend(handles, labels, loc="upper left", fontsize=7, frameon=True, facecolor=C_WHITE, edgecolor=C_BLACK)
+    handles, labels = [], []
+    for ax in [a for a in (ax1, ax2, ax3) if a is not None]:
+        h, l = ax.get_legend_handles_labels()
+        handles.extend(h)
+        labels.extend(l)
+    ax1.legend(
+        handles,
+        labels,
+        loc="upper left",
+        fontsize=7,
+        frameon=True,
+        facecolor=C_WHITE,
+        edgecolor=C_BLACK,
+    )
 
     plt.tight_layout()
     chart_buf = io.BytesIO()
@@ -371,7 +427,7 @@ def main():
         f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
         f_med = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
         f_reg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 13)
-        f_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 11)
+        f_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 11)
     except OSError:
         f_title = f_big = f_med = f_reg = f_small = ImageFont.load_default()
 
@@ -387,7 +443,7 @@ def main():
 
     if pd.notna(curr_wind):
         gust_txt = f" (Böen {curr_gust:.0f})" if pd.notna(curr_gust) else ""
-        draw.text((415, 48), f"Wind {curr_dir} {curr_wind:.0f} km/h{gust_txt}", fill=C_GREEN, font=f_reg)
+        draw.text((415, 48), f"Wind {curr_dir} {curr_wind:.0f} km/h{gust_txt}", fill=C_BLACK, font=f_reg)
 
     draw.line([(20, 75), (780, 75)], fill=C_BLACK, width=2)
 
@@ -397,7 +453,7 @@ def main():
         y0 = 85
         is_dry = card["rain"] < 0.05
         border_col = C_GREEN if is_dry else C_BLACK
-        border_w = 3 if is_dry else 2
+        border_w = 4 if is_dry else 2
 
         draw.rectangle([x0, y0, x0 + card_w, y0 + 115], outline=border_col, width=border_w)
         draw.text((x0 + 10, y0 + 8), card["day"], fill=C_BLACK, font=f_med)
@@ -407,14 +463,16 @@ def main():
         draw.text((x0 + 10, y0 + 84), f"Min: {card['tmin']:.1f}° | {card['rain']:.1f}mm", fill=C_BLUE, font=f_reg)
 
         if is_dry:
-            draw.text((x0 + 125, y0 + 100), "Trocken", fill=C_GREEN, font=f_small)
+            draw.rectangle([x0 + 116, y0 + 96, x0 + card_w - 8, y0 + 111], fill=C_GREEN)
+            draw.text((x0 + 123, y0 + 98), "Trocken", fill=C_WHITE, font=f_small)
         elif pd.notna(card["gust_max"]):
             draw.text((x0 + 105, y0 + 100), f"Böen {card['gust_max']:.0f}", fill=C_BLACK, font=f_small)
 
     canvas.paste(chart_img, (20, 212))
     draw.text((20, 458), "Quelle: MeteoSchweiz (Open Data)", fill=C_BLACK, font=f_small)
 
-    canvas.save(OUTPUT_FILE, format="PNG")
+    canvas_q = quantize_spectra6(canvas)
+    canvas_q.save(OUTPUT_FILE, format="PNG", optimize=True)
     print("Wetterbild erfolgreich erstellt:", OUTPUT_FILE)
 
 
