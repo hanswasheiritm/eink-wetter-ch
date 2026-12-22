@@ -100,7 +100,7 @@ def get_smoothed_wmo_norm(dt_series):
         y_ext = np.concatenate([y_src, y_src, y_src])
         raw_norm = np.interp(t_frac, x_ext, y_ext)
     else:
-        raw_norm = NORM_BASE_TEMP_C - NORM_AMP_TEMP_C * np.cos(
+        raw_norm = NORM_BASE_TEMP_C + NORM_AMP_TEMP_C * np.cos(
             2.0 * np.pi * (t_frac - NORM_PEAK_DOY) / 365.25
         )
 
@@ -454,7 +454,7 @@ def main():
     draw.text((20, 458), "Quelle: MeteoSchweiz (Open Data)", fill=C_BLACK, font=f_small)
 
     canvas.save(OUTPUT_FILE, format="PNG", optimize=True)
-    print("Wetterbild erfolgreich erstellt:", OUTPUT_FILE)
+    print("Wetterbild erfolgreich erstellt:", OUTPUT_FILE, "Mode & Ecke:", canvas.mode, canvas.getpixel((5, 5)))
 
 
 if __name__ == "__main__":
