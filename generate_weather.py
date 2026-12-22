@@ -22,22 +22,13 @@ NORM_BASE_TEMP_C = 9.5       # Jahresmittel-Referenz (Mittelland / Mellingen-Nä
 NORM_AMP_TEMP_C = 9.8        # Saisonale Amplitude (Sommer vs. Winter)
 NORM_PEAK_DOY = 202          # ~Mitte Juli
 
-# Spectra 6 E-Ink Farbpalette (Rendering + Quantisierung)
+# Spectra 6 E-Ink Farbpalette
 C_WHITE = "#FFFFFF"
 C_BLACK = "#000000"
 C_RED = "#E00000"
 C_BLUE = "#0000E0"
-C_YELLOW = "#EBC300"
-C_GREEN = "#00A53C"
-
-SPECTRA6_PALETTE = [
-    (255, 255, 255),  # Weiss
-    (0, 0, 0),        # Schwarz
-    (224, 0, 0),      # Rot
-    (0, 0, 224),      # Blau
-    (235, 195, 0),    # Gelb
-    (0, 165, 60),     # Grün
-]
+C_YELLOW = "#E5B800"
+C_GREEN = "#009E49"
 
 # Vollständige MeteoSchweiz Symbol-Codes (1-42) -> (Text, Icon-Typ)
 SYMBOL_INFO = {
@@ -117,15 +108,6 @@ def get_smoothed_wmo_norm(dt_series):
     kernel = np.ones(win) / win
     padded = np.pad(raw_norm, win // 2, mode="edge")
     return np.convolve(padded, kernel, mode="valid")
-
-
-def quantize_spectra6(img: Image.Image) -> Image.Image:
-    """Mappt ein RGB-Bild scharf auf die 6 Spectra-6-Farben (ohne Dithering-Griesel)."""
-    arr = np.asarray(img.convert("RGB"), dtype=np.int16)
-    pal = np.asarray(SPECTRA6_PALETTE, dtype=np.int16)
-    diff = arr[:, :, None, :] - pal[None, None, :, :]
-    idx = np.argmin(np.sum(diff * diff, axis=-1), axis=-1)
-    return Image.fromarray(pal[idx].astype(np.uint8), mode="RGB")
 
 
 def draw_weather_icon(draw, x, y, icon_type):
@@ -471,8 +453,7 @@ def main():
     canvas.paste(chart_img, (20, 212))
     draw.text((20, 458), "Quelle: MeteoSchweiz (Open Data)", fill=C_BLACK, font=f_small)
 
-    canvas_q = quantize_spectra6(canvas)
-    canvas_q.save(OUTPUT_FILE, format="PNG", optimize=True)
+    canvas.save(OUTPUT_FILE, format="PNG", optimize=True)
     print("Wetterbild erfolgreich erstellt:", OUTPUT_FILE)
 
 
