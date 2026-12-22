@@ -292,15 +292,16 @@ def main():
         ax1.axvline(cur_day, color=C_BLACK, linestyle="--", linewidth=1.0, alpha=0.45, zorder=1)
         cur_day += pd.Timedelta(days=1)
 
-    # Gleitender 24h-Schnitt
+    # Gleitender 24h-Schnitt + Legende nur für diese Kurve
     mean_24h_arr = df_48h["temp_24h_mean"].to_numpy(dtype=float)
-    ax1.plot(
+    (mean_line,) = ax1.plot(
         df_48h["dt"],
         mean_24h_arr,
         color=C_BLACK,
         linestyle="--",
         linewidth=1.5,
         alpha=0.65,
+        label="Ø 24h",
         zorder=3,
     )
 
@@ -346,6 +347,16 @@ def main():
     ax2.set_zorder(1)
     ax1.patch.set_visible(False)
     ax2.patch.set_visible(False)
+
+    ax1.legend(
+        [mean_line],
+        ["Ø 24h"],
+        loc="upper left",
+        fontsize=7.5,
+        frameon=True,
+        facecolor=C_WHITE,
+        edgecolor=C_BLACK,
+    )
 
     plt.tight_layout()
     chart_buf = io.BytesIO()
