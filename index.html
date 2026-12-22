@@ -1,13 +1,37 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="de">
 <head>
-  <meta charset="utf-8">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wetter E-Ink</title>
 </head>
-<body style="margin:0; padding:0; overflow:hidden; background:#ffffff;">
-  <img id="wetter" style="width:100vw; height:100vh; object-fit:contain; display:block;">
+<body>
+  <img id="weather-img" src="./docs/wetter.png" alt="Wetter E-Ink" width="800" height="480" />
+
   <script>
-    document.getElementById('wetter').src = 'docs/wetter.png?t=' + new Date().getTime();
+    (function () {
+      const IMG_ID = "weather-img";
+      const BASE_SRC = "./docs/wetter.png";
+      const REFRESH_MS = 15 * 60 * 1000; // alle 15 Minuten prüfen
+
+      function reloadWeatherImage() {
+        const el = document.getElementById(IMG_ID);
+        if (!el) return;
+
+        const nextUrl = `${BASE_SRC}?v=${Date.now()}`;
+        const probe = new Image();
+        probe.onload = () => {
+          el.src = nextUrl;
+        };
+        probe.src = nextUrl;
+      }
+
+      reloadWeatherImage();
+      setInterval(reloadWeatherImage, REFRESH_MS);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) reloadWeatherImage();
+      });
+    })();
   </script>
 </body>
 </html>
